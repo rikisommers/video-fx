@@ -1,0 +1,13 @@
+[package]
+name = "filmlook-ofx"
+description = "OpenFX plugin exposing the filmlook effects."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "filmlook_ofx"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+filmlook-core.workspace = true

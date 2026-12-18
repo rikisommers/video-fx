@@ -1,0 +1,13 @@
+[package]
+name = "filmlook-cli"
+description = "Apply filmlook effects to stills and video through ffmpeg."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "filmlook"
+path = "src/main.rs"
+
+[dependencies]
+filmlook-core.workspace = true
