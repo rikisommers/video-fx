@@ -127,19 +127,29 @@ pub trait Effect: Sync {
         &[]
     }
 
-    /// The values a preset sets: every control of the effect (except the look itself and the input
-    /// encoding, which describes the footage, not the look) at the preset's value or its default.
+    /// Controls a look leaves as they are unless it names them (say, when an effect starts),
+    /// because they depend on the footage rather than the look.
+    fn kept_by_looks(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// The values a preset sets: every control of the effect at the preset's value or its default,
+    /// except the look itself, the input encoding (it describes the footage, not the look) and the
+    /// controls of `kept_by_looks` the preset does not name.
     fn preset_values(&self, preset: &Preset) -> Vec<(&'static str, Value)> {
+        let named = |id: &str| {
+            preset
+                .values
+                .iter()
+                .find(|(p, _)| *p == id)
+                .map(|(_, v)| *v)
+        };
         self.params()
             .iter()
             .filter(|d| d.id != LOOK_PARAM)
+            .filter(|d| !self.kept_by_looks().contains(&d.id) || named(d.id).is_some())
             .map(|d| {
-                let v = preset
-                    .values
-                    .iter()
-                    .find(|(id, _)| *id == d.id)
-                    .map(|(_, v)| *v)
-                    .unwrap_or(d.default_value());
+                let v = named(d.id).unwrap_or(d.default_value());
                 (d.id, d.clamp(v).unwrap_or(d.default_value()))
             })
             .collect()

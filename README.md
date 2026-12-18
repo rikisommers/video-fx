@@ -122,9 +122,19 @@ prediction).
 - **Start**: at scene cuts (the old shot is dragged around by the new shot's motion), every N
   frames, or from one frame. **Duration** brings the clean picture back.
 - **Motion**: block size, search range, motion scale, **Bloom** (repeat the start frame's vectors
-  so the picture keeps pouring the same way).
-- **Detail**: residual, blockiness (residual as flat colour per block), recovery.
-- **Glitch**: block errors (blocks taking wrong vectors).
+  so the picture keeps pouring the same way), **Drift X/Y** (push the old picture a set distance
+  each frame), **Colour Smear** (colour travels further than brightness).
+- **Detail**: residual, blockiness (residual as flat colour per block), recovery, **Refresh Still
+  Areas** (blocks that do not move come through clean, so only motion smears).
+- **Glitch**: block errors (blocks taking wrong vectors), **Crush** (residual rounded to coarse
+  steps, as a starved quantiser sends it), **Stuck Blocks** (blocks frozen for the whole mosh).
+- **Look**: Clean Break, Pour, Melt, Ghost Trails, Sideways Drift, Colour Bleed, Pulse, Block
+  Storm, Frozen Tiles, Slow Heal, Overdrive. A look leaves the Start and Duration controls as they
+  are (they depend on the footage), except Pulse, which is a rhythm of short moshes.
+
+```sh
+filmlook datamosh -i in.mov -o out.mov --look melt --trigger "From Frame" --start-frame 216
+```
 
 It reads earlier frames: the plugin declares temporal clip access and answers the host's
 frames-needed request with up to 241 frames back. Played forwards, a cache of the last state makes
@@ -137,7 +147,7 @@ between two clips, make them a compound clip and apply Datamosh to that.
 ## Next
 
 - Analog: interlaced fields and phosphor persistence (need neighbouring frames).
-- Datamosh: looks presets; optical-flow vectors as an alternative to blocks.
+- Datamosh: optical-flow vectors as an alternative to blocks; masks (mosh only part of the frame).
 - GPU path (Metal / wgpu) for real-time playback; the CPU path stays as the reference.
 - Windows and Linux bundles; a universal macOS binary.
 - A FilmCraft adapter (native effect) once its effect API settles, or OpenFX hosting lands there.
