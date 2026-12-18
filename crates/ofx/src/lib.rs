@@ -111,7 +111,7 @@ macro_rules! plugins {
 plugins! {
     0 => entry_film_print, c"io.github.filmlook.FilmPrint";
     1 => entry_analog_video, c"io.github.filmlook.AnalogVideo";
-    2 => entry_datamosh, c"io.github.filmlook.Datamosh";
+    2 => entry_digital_meld, c"io.github.filmlook.DigitalMeld";
 }
 
 /// Whether an effect reads frames other than the one being rendered.

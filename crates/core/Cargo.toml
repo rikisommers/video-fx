@@ -1,6 +1,6 @@
 [package]
 name = "filmlook-core"
-description = "Film print, analog video and datamosh image processing, independent of any host."
+description = "Film print, analog video and digital meld (motion-smear) image processing, independent of any host."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

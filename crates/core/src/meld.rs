@@ -1,15 +1,15 @@
-//! Datamosh: what a video decoder shows when a keyframe goes missing.
+//! DigitalMeld: what a video decoder shows when a keyframe goes missing.
 //!
 //! A compressed stream mostly stores frames as *predictions*: for every block of the new frame, a
 //! motion vector saying where in the previous picture it came from, plus a residual correcting
 //! what the vector got wrong. Remove the keyframe at a cut and the new shot's vectors go on moving
 //! the old shot's pixels around; keep a frame's vectors and repeat them and the picture pours in
-//! one direction ("bloom").
+//! one direction ("echo").
 //!
 //! This models that directly rather than corrupting a real stream: block-matching motion
-//! estimation between consecutive frames (as an encoder does), motion compensation of the moshed
+//! estimation between consecutive frames (as an encoder does), motion compensation of the melded
 //! picture with those vectors, and a controllable share of the residual. From a start frame `a`,
-//! the reference is the clean frame `a − 1`; every later frame is predicted from the moshed one
+//! the reference is the clean frame `a − 1`; every later frame is predicted from the melded one
 //! before it.
 //!
 //! The picture at frame `t` depends on every frame since the start, so a render reads those frames
@@ -26,7 +26,7 @@ use crate::noise::{frame_key, uniform};
 use crate::param::{Kind, ParamDesc, Values};
 use crate::{Effect, FrameSource, Preset, RenderCx, Value, luma, px_scale};
 
-/// Longest run of moshed frames, so a render never reads more than this many frames back.
+/// Longest run of melded frames, so a render never reads more than this many frames back.
 const MAX_CHAIN: i64 = 240;
 /// Cached states kept (each holds two frames).
 const CACHE_SLOTS: usize = 4;
@@ -104,7 +104,7 @@ const LOOK_NAMES: &[&str] = &[
     "Custom",
     "Clean Break",
     "Pour",
-    "Melt",
+    "Sink",
     "Ghost Trails",
     "Sideways Drift",
     "Colour Bleed",
@@ -115,7 +115,7 @@ const LOOK_NAMES: &[&str] = &[
     "Overdrive",
 ];
 
-/// Controls a look leaves alone: when the mosh starts depends on the footage.
+/// Controls a look leaves alone: when the meld starts depends on the footage.
 const TIMING: &[&str] = &[
     "trigger",
     "cut_sensitivity",
@@ -128,7 +128,7 @@ static PARAMS: &[ParamDesc] = &[
     choice(
         "look",
         "Look",
-        "A starting point. Picking one sets the controls below except when the mosh starts; then adjust from there.",
+        "A starting point. Picking one sets the controls below except when the meld starts; then adjust from there.",
         G,
         LOOK_NAMES,
         0,
@@ -136,7 +136,7 @@ static PARAMS: &[ParamDesc] = &[
     choice(
         "trigger",
         "Start",
-        "When the mosh starts. Scene Cuts: at each cut the old shot is pushed around by the new shot's motion. Interval: every few frames. From Frame: once, at a chosen frame.",
+        "When the meld starts. Scene Cuts: at each cut the old shot is pushed around by the new shot's motion. Interval: every few frames. From Frame: once, at a chosen frame.",
         G,
         TRIGGERS,
         0,
@@ -159,7 +159,7 @@ static PARAMS: &[ParamDesc] = &[
     int(
         "start_frame",
         "Start Frame",
-        "Timeline frame the mosh starts on, for From Frame.",
+        "Timeline frame the meld starts on, for From Frame.",
         G,
         (0, -1_000_000, 1_000_000),
     ),
@@ -203,8 +203,8 @@ static PARAMS: &[ParamDesc] = &[
         (0.0, 3.0),
     ),
     dbl(
-        "bloom",
-        "Bloom",
+        "echo",
+        "Echo Motion",
         "Repeats the motion of the start frame on every frame instead of following the footage, so the picture keeps pouring the same way.",
         MOTION,
         (0.0, 0.0, 1.0),
@@ -285,7 +285,7 @@ static PARAMS: &[ParamDesc] = &[
     dbl(
         "stuck",
         "Stuck Blocks",
-        "Blocks that freeze at the start of each mosh and never update.",
+        "Blocks that freeze at the start of each meld and never update.",
         GLITCH,
         (0.0, 0.0, 1.0),
         (0.0, 1.0),
@@ -307,9 +307,9 @@ const fn c(id: &'static str, i: usize) -> (&'static str, Value) {
 }
 
 /// The looks, in `LOOK_NAMES` order after "Custom". Each lists what it changes from the defaults;
-/// none sets when the mosh starts except Pulse, which is about timing.
+/// none sets when the meld starts except Pulse, which is about timing.
 static PRESETS: &[Preset] = &[
-    // The textbook mosh: the old picture dragged by the new motion, nothing else.
+    // The textbook meld: the old picture dragged by the new motion, nothing else.
     Preset {
         name: "Clean Break",
         values: &[d("blockiness", 0.5)],
@@ -317,11 +317,11 @@ static PRESETS: &[Preset] = &[
     // The first frame's motion repeated, so the picture keeps flowing one way.
     Preset {
         name: "Pour",
-        values: &[d("bloom", 1.0), d("motion_scale", 1.4), d("search", 32.0)],
+        values: &[d("echo", 1.0), d("motion_scale", 1.4), d("search", 32.0)],
     },
     // Some new detail seeps in as blocks while the old picture sags.
     Preset {
-        name: "Melt",
+        name: "Sink",
         values: &[
             d("motion_scale", 1.2),
             d("residual", 0.15),
@@ -338,7 +338,7 @@ static PRESETS: &[Preset] = &[
     // The old picture slides off sideways while the motion keeps tearing at it.
     Preset {
         name: "Sideways Drift",
-        values: &[d("drift_x", 10.0), d("bloom", 0.3), d("residual", 0.05)],
+        values: &[d("drift_x", 10.0), d("echo", 0.3), d("residual", 0.05)],
     },
     // Colour peels away from the shapes.
     Preset {
@@ -350,7 +350,7 @@ static PRESETS: &[Preset] = &[
             d("recovery", 0.02),
         ],
     },
-    // Short moshes at a steady beat: two a second at 24 fps.
+    // Short melds at a steady beat: two a second at 24 fps.
     Preset {
         name: "Pulse",
         values: &[
@@ -383,7 +383,7 @@ static PRESETS: &[Preset] = &[
             d("stuck", 0.5),
         ],
     },
-    // A mosh that gives way to the new shot over a few seconds.
+    // A meld that gives way to the new shot over a few seconds.
     Preset {
         name: "Slow Heal",
         values: &[
@@ -400,7 +400,7 @@ static PRESETS: &[Preset] = &[
             c("block_size", 0),
             d("search", 40.0),
             d("motion_scale", 2.5),
-            d("bloom", 0.7),
+            d("echo", 0.7),
             d("colour_smear", 0.8),
             d("block_errors", 0.15),
         ],
@@ -413,12 +413,12 @@ struct Settings {
     cut_threshold: f32,
     interval: i64,
     start: i64,
-    /// Frames a mosh lasts (already capped at `MAX_CHAIN`).
+    /// Frames a meld lasts (already capped at `MAX_CHAIN`).
     duration: i64,
     block_1080: f32,
     search_1080: f32,
     motion_scale: f32,
-    bloom: f32,
+    echo: f32,
     drift: (f32, f32),
     colour_smear: f32,
     residual: f32,
@@ -450,7 +450,7 @@ impl Settings {
             block_1080: BLOCK_SIZES[v.choice("block_size").min(BLOCK_SIZES.len() - 1)],
             search_1080: v.f("search"),
             motion_scale: v.f("motion_scale"),
-            bloom: v.f("bloom"),
+            echo: v.f("echo"),
             drift: (v.f("drift_x"), v.f("drift_y")),
             colour_smear: v.f("colour_smear"),
             residual: v.f("residual"),
@@ -477,7 +477,7 @@ impl Settings {
 
 /// Where a render left off, to continue from on the next frame.
 struct State {
-    /// Hash of every control that changes the moshed picture.
+    /// Hash of every control that changes the melded picture.
     key: u64,
     frame: i64,
     /// The start frame in force at `frame`, if any.
@@ -486,22 +486,22 @@ struct State {
     fingerprint: u64,
     /// The clean input at `frame` (linear).
     actual: Frame,
-    /// The moshed picture at `frame`, before Mix; `None` while clean.
-    moshed: Option<Frame>,
-    /// The motion vectors of the start frame, for Bloom.
+    /// The melded picture at `frame`, before Mix; `None` while clean.
+    melded: Option<Frame>,
+    /// The motion vectors of the start frame, for Echo Motion.
     anchor_vectors: Vec<(f32, f32)>,
     /// Use counter, for replacing the least recently used slot.
     used: u64,
 }
 
-/// The Datamosh effect. It keeps a small cache, so it lives in a static.
-pub struct Datamosh {
+/// The DigitalMeld effect. It keeps a small cache, so it lives in a static.
+pub struct DigitalMeld {
     cache: Mutex<(u64, Vec<State>)>,
 }
 
-pub static DATAMOSH: Datamosh = Datamosh::new();
+pub static DIGITAL_MELD: DigitalMeld = DigitalMeld::new();
 
-impl Datamosh {
+impl DigitalMeld {
     pub const fn new() -> Self {
         Self {
             cache: Mutex::new((0, Vec::new())),
@@ -532,7 +532,7 @@ impl Datamosh {
     }
 }
 
-impl Default for Datamosh {
+impl Default for DigitalMeld {
     fn default() -> Self {
         Self::new()
     }
@@ -751,7 +751,7 @@ fn compensate(src: &Frame, vecs: &[(i32, i32)], b: usize) -> Vec<[f32; 4]> {
     out
 }
 
-/// One decoded frame: the moshed picture at `i` from the moshed picture before it.
+/// One decoded frame: the melded picture at `i` from the melded picture before it.
 struct Step<'a> {
     s: &'a Settings,
     /// Block size and search range in pixels of this frame.
@@ -764,7 +764,7 @@ struct Step<'a> {
 impl Step<'_> {
     fn run(
         &self,
-        moshed_prev: &Frame,
+        melded_prev: &Frame,
         actual_prev: &Frame,
         cur: &Frame,
         i: i64,
@@ -786,7 +786,7 @@ impl Step<'_> {
             (d * (n + 1.0)).round() - (d * n).round()
         };
         let (drift_x, drift_y) = (drift(s.drift.0), drift(s.drift.1));
-        // Stuck blocks are picked once per mosh.
+        // Stuck blocks are picked once per meld.
         let stuck_key = frame_key(s.seed, anchor, 71);
         let stuck: Vec<bool> = (0..vecs.len())
             .map(|k| s.stuck > 0.0 && uniform(stuck_key, k as u32, 0) < s.stuck * 0.3)
@@ -802,8 +802,8 @@ impl Step<'_> {
                     let ry = (uniform(key, k as u32, 2) * 2.0 - 1.0) * wild;
                     return (rx, ry);
                 }
-                let vx = (lx + (ax - lx) * s.bloom) * s.motion_scale;
-                let vy = (ly + (ay - ly) * s.bloom) * s.motion_scale;
+                let vx = (lx + (ax - lx) * s.echo) * s.motion_scale;
+                let vy = (ly + (ay - ly) * s.echo) * s.motion_scale;
                 (vx, vy)
             })
             .collect();
@@ -824,10 +824,10 @@ impl Step<'_> {
                 })
                 .collect()
         };
-        let mut px = compensate(moshed_prev, &to_int(1.0), b);
+        let mut px = compensate(melded_prev, &to_int(1.0), b);
         if s.colour_smear > 0.0 {
             // Colour from a picture moved further, brightness from the one moved as usual.
-            let far = compensate(moshed_prev, &to_int(1.0 + s.colour_smear), b);
+            let far = compensate(melded_prev, &to_int(1.0 + s.colour_smear), b);
             px.par_iter_mut().zip(far.par_iter()).for_each(|(p, f)| {
                 let dy = luma(p[0], p[1], p[2]) - luma(f[0], f[1], f[2]);
                 for c in 0..3 {
@@ -898,7 +898,7 @@ impl Step<'_> {
                 for (x, (p, c)) in row.iter_mut().zip(crow).enumerate() {
                     let k = (y / b) * bw + x / b;
                     if stuck[k] {
-                        let o = moshed_prev.px[y * w + x];
+                        let o = melded_prev.px[y * w + x];
                         *p = [o[0], o[1], o[2], c[3]];
                         continue;
                     }
@@ -916,13 +916,13 @@ impl Step<'_> {
     }
 }
 
-impl Effect for Datamosh {
+impl Effect for DigitalMeld {
     fn id(&self) -> &'static str {
-        "datamosh"
+        "digital_meld"
     }
 
     fn label(&self) -> &'static str {
-        "Datamosh"
+        "Digital Meld"
     }
 
     fn description(&self) -> &'static str {
@@ -946,7 +946,7 @@ impl Effect for Datamosh {
         Settings::read(values).duration as u32 + 1
     }
 
-    /// Without other frames there is nothing to mosh with: the picture passes through.
+    /// Without other frames there is nothing to meld with: the picture passes through.
     fn render_linear(&self, _frame: &mut Frame, _values: &Values, _cx: &RenderCx) {}
 
     fn render_with_source(
@@ -1005,12 +1005,12 @@ impl Effect for Datamosh {
             scale: px_scale(h),
         };
         let mut anchor_vectors = Vec::new();
-        let moshed = active.and_then(|a| {
+        let melded = active.and_then(|a| {
             let (mut mp, mut ap, from) = match &hit {
                 // One step on from the cached state.
-                Some(st) if st.anchor == Some(a) && st.moshed.is_some() && a < t => {
+                Some(st) if st.anchor == Some(a) && st.melded.is_some() && a < t => {
                     anchor_vectors = st.anchor_vectors.clone();
-                    (st.moshed.clone()?, st.actual.clone(), t)
+                    (st.melded.clone()?, st.actual.clone(), t)
                 }
                 // Starting now, from the cached previous frame.
                 Some(st) if a == t => (st.actual.clone(), st.actual.clone(), t),
@@ -1034,7 +1034,7 @@ impl Effect for Datamosh {
         });
 
         let clean = frame.clone();
-        if let Some(m) = &moshed {
+        if let Some(m) = &melded {
             let mix = s.mix;
             frame
                 .px
@@ -1052,7 +1052,7 @@ impl Effect for Datamosh {
             anchor,
             fingerprint: fingerprint(&clean),
             actual: clean,
-            moshed,
+            melded,
             anchor_vectors,
             used: 0,
         });
@@ -1074,7 +1074,7 @@ mod tests {
     }
 
     fn values(set: &[(&str, Value)]) -> Values {
-        let params = DATAMOSH.all_params();
+        let params = DIGITAL_MELD.all_params();
         let mut v = Values::new(params.iter());
         v.set("input_transfer", Value::Choice(0));
         for (id, val) in set {
@@ -1111,7 +1111,7 @@ mod tests {
             .collect())
     }
 
-    fn render(fx: &Datamosh, seq: &Seq, v: &Values, t: i64) -> Frame {
+    fn render(fx: &DigitalMeld, seq: &Seq, v: &Values, t: i64) -> Frame {
         let mut f = seq.0[t as usize].clone();
         fx.process_with(&mut f, v, &RenderCx::at(t), seq);
         f
@@ -1146,7 +1146,7 @@ mod tests {
     #[test]
     fn after_a_cut_the_old_shot_stays_on_screen() {
         let seq = two_shots();
-        let fx = Datamosh::new();
+        let fx = DigitalMeld::new();
         let v = values(&[]);
         let out = render(&fx, &seq, &v, 8);
         let m = mean(&out);
@@ -1162,7 +1162,7 @@ mod tests {
             ("residual", Value::Double(1.0)),
             ("blockiness", Value::Double(0.0)),
         ]);
-        let m = mean(&render(&Datamosh::new(), &seq, &v, 9));
+        let m = mean(&render(&DigitalMeld::new(), &seq, &v, 9));
         assert!(m[2] > 2.0 * m[0], "new (blue) shot should be back: {m:?}");
     }
 
@@ -1172,7 +1172,7 @@ mod tests {
             .map(|i| textured(128, 72, 3 * i, [0.1, 0.2, 1.0]))
             .collect());
         let v = values(&[]);
-        let fx = Datamosh::new();
+        let fx = DigitalMeld::new();
         for t in 0..10 {
             assert_eq!(render(&fx, &seq, &v, t), seq.0[t as usize], "frame {t}");
         }
@@ -1186,7 +1186,7 @@ mod tests {
             vec![
                 ("trigger", Value::Choice(1)),
                 ("interval", Value::Int(4)),
-                ("bloom", Value::Double(0.6)),
+                ("echo", Value::Double(0.6)),
             ],
             vec![
                 ("residual", Value::Double(0.4)),
@@ -1204,21 +1204,21 @@ mod tests {
             ],
         ] {
             let v = values(&set);
-            let warm = Datamosh::new();
+            let warm = DigitalMeld::new();
             let mut last = None;
             for t in 0..12 {
                 last = Some(render(&warm, &seq, &v, t));
             }
-            let cold = render(&Datamosh::new(), &seq, &v, 11);
+            let cold = render(&DigitalMeld::new(), &seq, &v, 11);
             assert_eq!(last.unwrap(), cold, "{set:?}");
         }
     }
 
     #[test]
-    fn duration_ends_the_mosh() {
+    fn duration_ends_the_meld() {
         let seq = two_shots();
         let v = values(&[("duration", Value::Int(3))]);
-        let fx = Datamosh::new();
+        let fx = DigitalMeld::new();
         assert_ne!(render(&fx, &seq, &v, 7), seq.0[7]);
         assert_eq!(render(&fx, &seq, &v, 8), seq.0[8]);
     }
@@ -1227,7 +1227,7 @@ mod tests {
     fn without_other_frames_the_picture_passes_through() {
         let src = textured(64, 36, 0, [0.5, 0.4, 0.3]);
         let mut f = src.clone();
-        DATAMOSH.process(&mut f, &values(&[]), &RenderCx::at(10));
+        DIGITAL_MELD.process(&mut f, &values(&[]), &RenderCx::at(10));
         assert_eq!(f, src);
     }
 
@@ -1247,7 +1247,7 @@ mod tests {
             let seq = Seq((0..4)
                 .map(|i| Frame::filled(w, h, [f32::NAN, f32::INFINITY, -3.0 + i as f32, 1.0]))
                 .collect());
-            let fx = Datamosh::new();
+            let fx = DigitalMeld::new();
             for t in 0..4 {
                 let f = render(&fx, &seq, &v, t);
                 assert!(f.px.iter().flatten().all(|c| c.is_finite()), "{w}x{h}");
@@ -1275,9 +1275,9 @@ mod tests {
 
     #[test]
     fn looks_leave_the_start_alone_unless_they_are_about_timing() {
-        let melt = PRESETS.iter().find(|p| p.name == "Melt").unwrap();
-        let ids: Vec<&str> = DATAMOSH
-            .preset_values(melt)
+        let sink = PRESETS.iter().find(|p| p.name == "Sink").unwrap();
+        let ids: Vec<&str> = DIGITAL_MELD
+            .preset_values(sink)
             .iter()
             .map(|(id, _)| *id)
             .collect();
@@ -1286,33 +1286,33 @@ mod tests {
             assert!(!ids.contains(id), "{id}");
         }
         let pulse = PRESETS.iter().find(|p| p.name == "Pulse").unwrap();
-        let set = DATAMOSH.preset_values(pulse);
+        let set = DIGITAL_MELD.preset_values(pulse);
         assert!(set.contains(&("trigger", Value::Choice(1))));
         assert!(!set.iter().any(|(id, _)| *id == "start_frame"));
     }
 
     #[test]
-    fn every_look_moshes_and_stays_finite() {
+    fn every_look_melds_and_stays_finite() {
         let seq = two_shots();
         for p in PRESETS {
             let mut v = values(&[]);
-            for (id, val) in DATAMOSH.preset_values(p) {
+            for (id, val) in DIGITAL_MELD.preset_values(p) {
                 v.set(id, val);
             }
-            let fx = Datamosh::new();
-            let mut moshed = false;
+            let fx = DigitalMeld::new();
+            let mut melded = false;
             for t in 0..12 {
                 let f = render(&fx, &seq, &v, t);
                 assert!(f.px.iter().flatten().all(|c| c.is_finite()), "{}", p.name);
-                moshed |= f != seq.0[t as usize];
+                melded |= f != seq.0[t as usize];
             }
-            assert!(moshed, "{} changed nothing", p.name);
+            assert!(melded, "{} changed nothing", p.name);
         }
     }
 
     #[test]
     fn drift_slides_the_old_picture() {
-        // A still shot, moshed from frame 2 with no motion: only the drift moves it.
+        // A still shot, melded from frame 2 with no motion: only the drift moves it.
         let seq = Seq((0..8).map(|_| textured(128, 72, 0, [0.6; 3])).collect());
         let v = values(&[
             ("trigger", Value::Choice(2)),
@@ -1320,7 +1320,7 @@ mod tests {
             ("drift_x", Value::Double(32.0)),
         ]);
         // 32 px of a 1080-line frame is 2.13 px here; after 4 frames (2..=5) that rounds to 9.
-        let out = render(&Datamosh::new(), &seq, &v, 5);
+        let out = render(&DigitalMeld::new(), &seq, &v, 5);
         let want = textured(128, 72, 9, [0.6; 3]);
         for y in 0..72 {
             for x in 16..112 {
@@ -1347,7 +1347,7 @@ mod tests {
     #[test]
     fn refresh_still_areas_shows_what_does_not_move() {
         let seq = two_still_shots();
-        let fx = Datamosh::new();
+        let fx = DigitalMeld::new();
         let held = mean(&render(&fx, &seq, &values(&[]), 7));
         assert!(
             held[0] > 2.0 * held[2],
@@ -1368,7 +1368,7 @@ mod tests {
             ("refresh_still", Value::Double(1.0)),
             ("stuck", Value::Double(1.0)),
         ]);
-        let out = render(&Datamosh::new(), &seq, &v, 8);
+        let out = render(&DigitalMeld::new(), &seq, &v, 8);
         // Blocks of 16 × 72/1080 → 4 px here (the floor); count the ones still red.
         let red = out.px.iter().filter(|p| p[0] > p[2]).count() as f32 / out.px.len() as f32;
         assert!((0.1..0.6).contains(&red), "stuck share {red}");

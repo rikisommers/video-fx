@@ -6,7 +6,7 @@ Film and video looks as an OpenFX plugin and a command-line tool, from one Rust 
 |---|---|
 | **Film Print**: a digital picture through a colour negative onto print stock | working (CPU) |
 | **Analog Video**: VHS tape, composite encode/decode, CRT screen | working (CPU) |
-| **Datamosh**: missing-keyframe smearing, bloom, block errors | working (CPU) |
+| **Digital Meld**: missing-keyframe smearing, echo motion, block errors | working (CPU) |
 
 ## Layout
 
@@ -110,44 +110,44 @@ adjustable afterwards. In the CLI, `--look "<name>"` applies first and any other
 
     filmlook analog_video -i in.mov -o out.mov --look "phosphor haze" --curvature 0.1
 
-## Datamosh
+## Digital Meld
 
 What a decoder shows when a keyframe goes missing, modelled directly instead of by corrupting a
 real stream. Block-matching motion estimation between consecutive frames (a coarse search at
 quarter size, refined at full size, with a small preference for short vectors) gives a vector per
-block. From a start frame on, the moshed picture is the previous *moshed* picture moved by the new
+block. From a start frame on, the melded picture is the previous *melded* picture moved by the new
 footage's vectors, plus a controllable share of the residual (the new frame minus its own
 prediction).
 
 - **Start**: at scene cuts (the old shot is dragged around by the new shot's motion), every N
   frames, or from one frame. **Duration** brings the clean picture back.
-- **Motion**: block size, search range, motion scale, **Bloom** (repeat the start frame's vectors
+- **Motion**: block size, search range, motion scale, **Echo Motion** (repeat the start frame's vectors
   so the picture keeps pouring the same way), **Drift X/Y** (push the old picture a set distance
   each frame), **Colour Smear** (colour travels further than brightness).
 - **Detail**: residual, blockiness (residual as flat colour per block), recovery, **Refresh Still
   Areas** (blocks that do not move come through clean, so only motion smears).
 - **Glitch**: block errors (blocks taking wrong vectors), **Crush** (residual rounded to coarse
-  steps, as a starved quantiser sends it), **Stuck Blocks** (blocks frozen for the whole mosh).
-- **Look**: Clean Break, Pour, Melt, Ghost Trails, Sideways Drift, Colour Bleed, Pulse, Block
+  steps, as a starved quantiser sends it), **Stuck Blocks** (blocks frozen for the whole meld).
+- **Look**: Clean Break, Pour, Sink, Ghost Trails, Sideways Drift, Colour Bleed, Pulse, Block
   Storm, Frozen Tiles, Slow Heal, Overdrive. A look leaves the Start and Duration controls as they
-  are (they depend on the footage), except Pulse, which is a rhythm of short moshes.
+  are (they depend on the footage), except Pulse, which is a rhythm of short melds.
 
 ```sh
-filmlook datamosh -i in.mov -o out.mov --look melt --trigger "From Frame" --start-frame 216
+filmlook digital_meld -i in.mov -o out.mov --look sink --trigger "From Frame" --start-frame 216
 ```
 
 It reads earlier frames: the plugin declares temporal clip access and answers the host's
 frames-needed request with up to 241 frames back. Played forwards, a cache of the last state makes
 each frame one step (about 18–25 fps at 1080p on an M1 Max); a cold render rebuilds from the start
-frame. The CLI decodes the lead-in before `--ss` so a clip cut part-way into a mosh still matches.
+frame. The CLI decodes the lead-in before `--ss` so a clip cut part-way into a meld still matches.
 
-In Resolve, an effect on a timeline clip only sees that clip's own media, so to mosh across a cut
-between two clips, make them a compound clip and apply Datamosh to that.
+In Resolve, an effect on a timeline clip only sees that clip's own media, so to meld across a cut
+between two clips, make them a compound clip and apply Digital Meld to that.
 
 ## Next
 
 - Analog: interlaced fields and phosphor persistence (need neighbouring frames).
-- Datamosh: optical-flow vectors as an alternative to blocks; masks (mosh only part of the frame).
+- Digital Meld: optical-flow vectors as an alternative to blocks; masks (meld only part of the frame).
 - GPU path (Metal / wgpu) for real-time playback; the CPU path stays as the reference.
 - Windows and Linux bundles; a universal macOS binary.
 - A FilmCraft adapter (native effect) once its effect API settles, or OpenFX hosting lands there.

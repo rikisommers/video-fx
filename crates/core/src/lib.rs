@@ -12,9 +12,9 @@
 
 pub mod analog;
 pub mod blur;
-pub mod datamosh;
 pub mod filmprint;
 pub mod frame;
+pub mod meld;
 pub mod noise;
 pub mod param;
 pub mod transfer;
@@ -190,7 +190,7 @@ pub fn effects() -> &'static [&'static dyn Effect] {
     static EFFECTS: [&dyn Effect; 3] = [
         &filmprint::FilmPrint,
         &analog::AnalogVideo,
-        &datamosh::DATAMOSH,
+        &meld::DIGITAL_MELD,
     ];
     &EFFECTS
 }
