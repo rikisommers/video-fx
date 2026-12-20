@@ -759,6 +759,8 @@ struct Step<'a> {
     r: f32,
     /// Pixels of this frame per pixel of a 1080-line frame.
     scale: f32,
+    /// -1 when rows run bottom-up, so a positive Drift Y still moves the picture down the screen.
+    down: f32,
 }
 
 impl Step<'_> {
@@ -785,7 +787,7 @@ impl Step<'_> {
             let d = d * self.scale;
             (d * (n + 1.0)).round() - (d * n).round()
         };
-        let (drift_x, drift_y) = (drift(s.drift.0), drift(s.drift.1));
+        let (drift_x, drift_y) = (drift(s.drift.0), drift(s.drift.1 * self.down));
         // Stuck blocks are picked once per meld.
         let stuck_key = frame_key(s.seed, anchor, 71);
         let stuck: Vec<bool> = (0..vecs.len())
@@ -1003,6 +1005,7 @@ impl Effect for DigitalMeld {
             b: (s.block_1080 * px_scale(h)).round().max(4.0) as usize,
             r: (s.search_1080 * px_scale(h)).max(1.0),
             scale: px_scale(h),
+            down: if cx.bottom_up { -1.0 } else { 1.0 },
         };
         let mut anchor_vectors = Vec::new();
         let melded = active.and_then(|a| {
@@ -1327,6 +1330,37 @@ mod tests {
                 let (a, b) = (out.px[y * 128 + x], want.px[y * 128 + x]);
                 assert!((a[1] - b[1]).abs() < 1e-5, "{x},{y}: {a:?} vs {b:?}");
             }
+        }
+    }
+
+    #[test]
+    fn drift_y_moves_down_the_screen_whichever_way_rows_run() {
+        let flip = |f: &Frame| {
+            let mut g = f.clone();
+            for y in 0..f.h {
+                g.px[(f.h - 1 - y) * f.w..(f.h - y) * f.w]
+                    .copy_from_slice(&f.px[y * f.w..(y + 1) * f.w]);
+            }
+            g
+        };
+        let seq = Seq((0..8).map(|_| textured(128, 72, 0, [0.6; 3])).collect());
+        let up = Seq(seq.0.iter().map(flip).collect());
+        let v = values(&[
+            ("trigger", Value::Choice(2)),
+            ("start_frame", Value::Int(2)),
+            ("drift_y", Value::Double(32.0)),
+        ]);
+        let down = render(&DigitalMeld::new(), &seq, &v, 5);
+        let mut f = up.0[5].clone();
+        let cx = RenderCx {
+            bottom_up: true,
+            ..RenderCx::at(5)
+        };
+        DigitalMeld::new().process_with(&mut f, &v, &cx, &up);
+        assert_ne!(down, seq.0[5], "drift did nothing");
+        let back = flip(&f);
+        for (a, b) in down.px.iter().zip(&back.px) {
+            assert!((a[1] - b[1]).abs() < 1e-5, "{a:?} vs {b:?}");
         }
     }
 
