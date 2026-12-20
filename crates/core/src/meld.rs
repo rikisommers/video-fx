@@ -553,7 +553,7 @@ fn key(v: &Values) -> u64 {
     h.finish()
 }
 
-fn fingerprint(f: &Frame) -> u64 {
+pub(crate) fn fingerprint(f: &Frame) -> u64 {
     let mut h = DefaultHasher::new();
     (f.w, f.h).hash(&mut h);
     let step = (f.px.len() / 509).max(1);

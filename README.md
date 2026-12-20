@@ -8,7 +8,7 @@ Film and video looks as an OpenFX plugin and a command-line tool, from one Rust 
 | **Analog Video**: VHS tape, composite encode/decode, CRT screen | working (CPU) |
 | **Digital Meld**: missing-keyframe smearing, echo motion, block errors | working (CPU) |
 | **Chroma Map**: switcher-era palette colour effects, banding and colour cycling | working (CPU) |
-| **Zoom Echo**: delayed copies scaled out from a focus point, like an echo | working (CPU) |
+| **Zoom Echo**: video feedback and echoes pouring out of a focus point | working (CPU) |
 
 ## Layout
 
@@ -169,24 +169,34 @@ filmlook chroma_map -i in.mov -o out.mov --look "palette cycle" --cycle-speed 2
 
 ## Zoom Echo
 
-A tape delay for pictures. Each of **Repeats** copies is the input from **Delay** frames further
-back, drawn **Repeat Scale** times larger (or smaller) about a **Focus** point, turned by
-**Rotation** and shifted by **Offset** a step further each time, at **Feedback** times the strength
-of the one before. With the picture small and repeats growing, the newest image sits at the focus
-and older ones ripple out from it; with repeats shrinking and the oldest in front, they recede into
-a tunnel. Delay 0 repeats the current frame, for nested copies without lag.
+Echoes of the picture pouring out of (or into) a focus point: a delay line for pictures.
 
-- **Composite**: order (newest or oldest in front), blend (Over, Screen, Add, Lighten), Key Dark
-  Areas (only bright parts repeat), background (black, transparent, original), border and colour,
-  Hue Step (each copy's colours turned further round the wheel).
-- **Looks**: Ripple Out, Tunnel, Spiral, Box Trails, Ghost Echo, Rainbow Tunnel, Light Trails,
-  Infinite Mirror, Zoom Burst. A look leaves the focus point where it is.
+- **Feedback** (default): the output is fed back in. Every frame, the output from **Delay** frames
+  ago is zoomed by **Zoom** about the **Focus** point (turned by **Rotation**, shifted by
+  **Offset**), faded by **Feedback**, and combined with the live picture, so whatever moves leaves
+  echoes that keep travelling outwards and fade, as with a camera pointed at its own monitor or a
+  feedback delay in audio. A small zoom (1.02–1.1) gives a continuous stream; a longer delay gives
+  separate, stepped echoes; a zoom below 1 pulls them into a tunnel.
+- **Echo**: a set number of **Repeats**, each the input from Delay frames further back, a Zoom
+  step larger (or smaller), fainter by the Feedback each time. Delay 0 repeats the current frame,
+  for nested copies without lag.
 
-It reads up to Repeats × Delay frames back (at most 160); the plugin asks the host for them, and
-the CLI keeps that many recent frames in memory as 16-bit RGB.
+**Composite**: Blend (Lighten: bright things leave trails; Screen, Add; Over; Average: everything
+smears), which is in front (live picture or echoes), Key Dark Areas, Picture Size (shrink the live
+picture to leave room for its echoes), background (black, transparent, original), border, Hue Step
+(each echo's colours turned further round the wheel).
+
+**Looks**: Feedback Bloom, Feedback Spiral, Feedback Tunnel, Melting Trails, Rainbow Feedback,
+Light Burst, Monitor Loop, Slow Echo, Echo Ripple, Ghost Echo, DVE Ripple, Box Trails, Infinite
+Mirror, Zoom Burst. A look leaves the focus point where it is.
+
+In Feedback mode a frame depends on everything before it. A render goes back until the echoes have
+faded below 1/512 (Feedback is capped at 0.97, at most 180 frames); played forwards, a cached state
+makes each frame one step. Echo mode reads Repeats × Delay frames back, which the CLI keeps in
+memory as 16-bit RGB.
 
 ```sh
-filmlook zoom_echo -i in.mov -o out.mov --look spiral --focus-x 0.3 --focus-y 0.4
+filmlook zoom_echo -i in.mov -o out.mov --look "feedback spiral" --focus-x 0.3 --focus-y 0.4
 ```
 
 ## Next

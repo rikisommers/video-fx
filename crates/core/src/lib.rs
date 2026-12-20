@@ -204,7 +204,7 @@ pub fn effects() -> &'static [&'static dyn Effect] {
         &analog::AnalogVideo,
         &meld::DIGITAL_MELD,
         &chroma::ChromaMap,
-        &echo::ZoomEcho,
+        &echo::ZOOM_ECHO,
     ];
     &EFFECTS
 }
