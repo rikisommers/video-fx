@@ -12,6 +12,8 @@
 
 pub mod analog;
 pub mod blur;
+pub mod chroma;
+pub mod echo;
 pub mod filmprint;
 pub mod frame;
 pub mod meld;
@@ -30,6 +32,9 @@ pub struct RenderCx {
     pub frame_index: i64,
     /// Frames per second of the host's timeline (for effects that model a refresh or shutter).
     pub fps: f64,
+    /// Whether the frame's first row is the bottom of the picture (OpenFX) rather than the top.
+    /// Only effects that place things on screen (a point, a direction) need to know.
+    pub bottom_up: bool,
 }
 
 impl Default for RenderCx {
@@ -37,6 +42,7 @@ impl Default for RenderCx {
         Self {
             frame_index: 0,
             fps: 24.0,
+            bottom_up: false,
         }
     }
 }
@@ -108,6 +114,12 @@ pub trait Effect: Sync {
     /// How many frames before the current one the effect may read with these values (0: none).
     fn frames_back(&self, _values: &Values) -> u32 {
         0
+    }
+
+    /// How many of the frames just before the current one a host playing forwards should keep at
+    /// hand. Effects that cache their own state need only the previous one.
+    fn frames_kept_playing(&self, _values: &Values) -> u32 {
+        1
     }
 
     /// Render with access to other input frames (in linear light). Effects that need no other
@@ -187,10 +199,12 @@ pub trait Effect: Sync {
 
 /// Every effect this library provides, in menu order.
 pub fn effects() -> &'static [&'static dyn Effect] {
-    static EFFECTS: [&dyn Effect; 3] = [
+    static EFFECTS: [&dyn Effect; 5] = [
         &filmprint::FilmPrint,
         &analog::AnalogVideo,
         &meld::DIGITAL_MELD,
+        &chroma::ChromaMap,
+        &echo::ZoomEcho,
     ];
     &EFFECTS
 }

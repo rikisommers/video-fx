@@ -21,23 +21,52 @@ use filmlook_core::{Effect, Frame, FrameSource, Kind, RenderCx, Values, effect, 
 /// The last few input frames, for effects that read earlier frames. Effects keep their own state
 /// between consecutive frames, so two are enough when frames arrive in order.
 #[derive(Default)]
-struct History(std::collections::VecDeque<(i64, Frame)>);
+/// The last few decoded frames, kept as the decoder's 16-bit RGB to save memory.
+struct History {
+    keep: usize,
+    w: usize,
+    h: usize,
+    frames: std::collections::VecDeque<(i64, Vec<u8>)>,
+}
 
 impl History {
-    fn push(&mut self, index: i64, f: Frame) {
-        if self.0.len() == 2 {
-            self.0.pop_front();
+    fn new(keep: usize, w: usize, h: usize) -> Self {
+        Self {
+            keep: keep.max(1),
+            w,
+            h,
+            frames: Default::default(),
         }
-        self.0.push_back((index, f));
+    }
+
+    fn push(&mut self, index: i64, raw: &[u8]) {
+        let buf = if self.frames.len() >= self.keep {
+            let (_, mut b) = self.frames.pop_front().unwrap_or_default();
+            b.clear();
+            b.extend_from_slice(raw);
+            b
+        } else {
+            raw.to_vec()
+        };
+        self.frames.push_back((index, buf));
     }
 }
 
 impl FrameSource for History {
     fn frame(&self, index: i64) -> Option<Frame> {
-        self.0
+        self.frames
             .iter()
             .find(|(i, _)| *i == index)
-            .map(|(_, f)| f.clone())
+            .map(|(_, raw)| Frame {
+                w: self.w,
+                h: self.h,
+                px: raw
+                    .as_chunks::<6>()
+                    .0
+                    .iter()
+                    .map(|c| rgb48_to_px(c))
+                    .collect(),
+            })
     }
 }
 
@@ -322,7 +351,8 @@ impl Job {
         let started = Instant::now();
         let mut n = 0i64;
         let mut index = first - lead;
-        let mut history = History::default();
+        let keep = self.effect.frames_kept_playing(&self.values) as usize;
+        let mut history = History::new(keep, w, h);
         loop {
             if read_full(&mut reader, &mut raw)? == 0 {
                 break;
@@ -337,17 +367,17 @@ impl Job {
                     .map(|c| rgb48_to_px(c))
                     .collect(),
             };
-            let clean = frame.clone();
             self.effect.process_with(
                 &mut frame,
                 &self.values,
                 &RenderCx {
                     frame_index: index,
                     fps: probe.fps,
+                    bottom_up: false,
                 },
                 &history,
             );
-            history.push(index, clean);
+            history.push(index, &raw);
             index += 1;
             if index <= first {
                 continue;

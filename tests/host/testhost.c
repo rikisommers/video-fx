@@ -526,7 +526,9 @@ int main(int argc, char **argv) {
       printf("  case %d: %dx%d %s%s\n", c, cases[c].x2 - cases[c].x1, cases[c].y2 - cases[c].y1,
              cases[c].channels == 4 ? "RGBA" : "RGB", cases[c].pad ? ", padded rows, offset bounds" : "");
       runCase(pl, inst, cases[c], c == 1 ? 7 : 0, c == 0 && argc > 2 && i == 0 ? argv[2] : NULL,
-              strstr(pl->pluginIdentifier, "FilmPrint") != NULL, 1);
+              strstr(pl->pluginIdentifier, "FilmPrint") != NULL,
+              /* A palette effect recolours grey by design. */
+              strstr(pl->pluginIdentifier, "ChromaMap") == NULL);
     }
 
     /* Effects that read other frames: they must say so, ask for a range ending at the current

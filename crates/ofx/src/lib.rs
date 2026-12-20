@@ -112,6 +112,8 @@ plugins! {
     0 => entry_film_print, c"io.github.filmlook.FilmPrint";
     1 => entry_analog_video, c"io.github.filmlook.AnalogVideo";
     2 => entry_digital_meld, c"io.github.filmlook.DigitalMeld";
+    3 => entry_chroma_map, c"io.github.filmlook.ChromaMap";
+    4 => entry_zoom_echo, c"io.github.filmlook.ZoomEcho";
 }
 
 /// Whether an effect reads frames other than the one being rendered.
@@ -780,6 +782,7 @@ fn render(
         &RenderCx {
             frame_index: index,
             fps: frame_rate(s, handle),
+            bottom_up: true,
         },
         &others,
     );

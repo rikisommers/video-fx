@@ -7,6 +7,8 @@ Film and video looks as an OpenFX plugin and a command-line tool, from one Rust 
 | **Film Print**: a digital picture through a colour negative onto print stock | working (CPU) |
 | **Analog Video**: VHS tape, composite encode/decode, CRT screen | working (CPU) |
 | **Digital Meld**: missing-keyframe smearing, echo motion, block errors | working (CPU) |
+| **Chroma Map**: switcher-era palette colour effects, banding and colour cycling | working (CPU) |
+| **Zoom Echo**: delayed copies scaled out from a focus point, like an echo | working (CPU) |
 
 ## Layout
 
@@ -143,6 +145,49 @@ frame. The CLI decodes the lead-in before `--ss` so a clip cut part-way into a m
 
 In Resolve, an effect on a timeline clip only sees that clip's own media, so to meld across a cut
 between two clips, make them a compound clip and apply Digital Meld to that.
+
+## Chroma Map
+
+The colour effects of early desktop video switchers, which recoloured the picture with a lookup
+table from brightness to colour and cycled through it for movement. Works on display-encoded
+values, where those tables worked.
+
+1. **Tone**: posterize (levels per channel), solarize (tones above a threshold fold back down),
+   negative.
+2. **Palette**: brightness mapped through a gradient (Sepia, Cyanotype, Thermal, Fire, Ice, Gold,
+   Neon, Rainbow, Acid, Ultraviolet, or a Custom tritone). **Bands** wraps it several times across
+   the range for contours; **Offset** slides it; **Cycle Speed** moves it over time, smoothly or in
+   **Cycle Steps** for the jumping colour cycling of old palette hardware.
+3. **Colour**: hue (still or cycling) and saturation, then **Mix**.
+
+Looks: Sepia Tone, Cyanotype, Thermal Camera, Solar Flare, Neon Cycle, Rainbow Melt, Palette
+Cycle, Poster Pop, Negative, X-Ray, Gold Leaf, Acid Bands, Ultraviolet.
+
+```sh
+filmlook chroma_map -i in.mov -o out.mov --look "palette cycle" --cycle-speed 2
+```
+
+## Zoom Echo
+
+A tape delay for pictures. Each of **Repeats** copies is the input from **Delay** frames further
+back, drawn **Repeat Scale** times larger (or smaller) about a **Focus** point, turned by
+**Rotation** and shifted by **Offset** a step further each time, at **Feedback** times the strength
+of the one before. With the picture small and repeats growing, the newest image sits at the focus
+and older ones ripple out from it; with repeats shrinking and the oldest in front, they recede into
+a tunnel. Delay 0 repeats the current frame, for nested copies without lag.
+
+- **Composite**: order (newest or oldest in front), blend (Over, Screen, Add, Lighten), Key Dark
+  Areas (only bright parts repeat), background (black, transparent, original), border and colour,
+  Hue Step (each copy's colours turned further round the wheel).
+- **Looks**: Ripple Out, Tunnel, Spiral, Box Trails, Ghost Echo, Rainbow Tunnel, Light Trails,
+  Infinite Mirror, Zoom Burst. A look leaves the focus point where it is.
+
+It reads up to Repeats × Delay frames back (at most 160); the plugin asks the host for them, and
+the CLI keeps that many recent frames in memory as 16-bit RGB.
+
+```sh
+filmlook zoom_echo -i in.mov -o out.mov --look spiral --focus-x 0.3 --focus-y 0.4
+```
 
 ## Next
 
